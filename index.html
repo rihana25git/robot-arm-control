@@ -1,0 +1,389 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Automatic Robotic Arm</title>
+
+<style>
+body {
+    margin: 0;
+    background: #101827;
+    color: white;
+    font-family: Arial, sans-serif;
+    text-align: center;
+    padding: 20px;
+}
+
+h1 {
+    color: #38bdf8;
+}
+
+.container {
+    max-width: 850px;
+    margin: auto;
+    background: #1e293b;
+    padding: 20px;
+    border-radius: 15px;
+}
+
+canvas {
+    background: #0f172a;
+    width: 100%;
+    max-width: 650px;
+    border-radius: 10px;
+}
+
+button {
+    padding: 13px 25px;
+    margin: 10px;
+    border: none;
+    border-radius: 8px;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.start {
+    background: #22c55e;
+    color: white;
+}
+
+.stop {
+    background: #ef4444;
+    color: white;
+}
+
+.reset {
+    background: #38bdf8;
+    color: #101827;
+}
+
+.info {
+    background: #0f172a;
+    padding: 15px;
+    margin-top: 15px;
+    border-radius: 8px;
+    color: #4ade80;
+}
+
+#movement {
+    color: #facc15;
+    font-size: 18px;
+    font-weight: bold;
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>🤖 AUTOMATIC ROBOTIC ARM</h1>
+<p>Intelligent Systematic Pick and Place Model</p>
+
+<canvas id="robot" width="650" height="460"></canvas>
+
+<h2 id="movement">Ready to Start</h2>
+
+<button class="start" onclick="startRobot()">START AUTOMATIC</button>
+<button class="stop" onclick="stopRobot()">STOP</button>
+<button class="reset" onclick="resetRobot()">RESET</button>
+
+<div class="info" id="status">
+System Status: Ready
+</div>
+
+</div>
+
+<script>
+
+const canvas = document.getElementById("robot");
+const ctx = canvas.getContext("2d");
+
+let base = 90;
+let shoulder = 90;
+let elbow = 90;
+
+let gripper = 1;
+let objectPicked = false;
+
+let running = false;
+let step = 0;
+let animationFrame = null;
+let waitUntil = 0;
+
+const movements = [
+    {
+        name: "1. HOME POSITION",
+        base: 90, shoulder: 90, elbow: 90, gripper: 1
+    },
+    {
+        name: "2. ROTATING TOWARDS OBJECT",
+        base: 45, shoulder: 90, elbow: 90, gripper: 1
+    },
+    {
+        name: "3. LOWERING SHOULDER",
+        base: 45, shoulder: 125, elbow: 90, gripper: 1
+    },
+    {
+        name: "4. REACHING OBJECT",
+        base: 45, shoulder: 125, elbow: 55, gripper: 1
+    },
+    {
+        name: "5. GRIPPER CLOSING - PICKING OBJECT",
+        base: 45, shoulder: 125, elbow: 55, gripper: 0
+    },
+    {
+        name: "6. LIFTING OBJECT",
+        base: 45, shoulder: 85, elbow: 85, gripper: 0
+    },
+    {
+        name: "7. ROTATING TO DESTINATION",
+        base: 135, shoulder: 85, elbow: 85, gripper: 0
+    },
+    {
+        name: "8. LOWERING OBJECT",
+        base: 135, shoulder: 120, elbow: 55, gripper: 0
+    },
+    {
+        name: "9. GRIPPER OPENING - PLACING OBJECT",
+        base: 135, shoulder: 120, elbow: 55, gripper: 1
+    },
+    {
+        name: "10. RETURNING TO HOME POSITION",
+        base: 90, shoulder: 90, elbow: 90, gripper: 1
+    }
+];
+
+function smooth(current, target, speed) {
+    if (Math.abs(current - target) < speed) {
+        return target;
+    }
+    return current + Math.sign(target - current) * speed;
+}
+
+function startRobot() {
+
+    if (running) return;
+
+    running = true;
+
+    document.getElementById("status").innerText =
+        "System Status: Automatic operation running";
+
+    animationFrame = requestAnimationFrame(animate);
+}
+
+function stopRobot() {
+
+    running = false;
+
+    if (animationFrame !== null) {
+        cancelAnimationFrame(animationFrame);
+    }
+
+    animationFrame = null;
+
+    document.getElementById("status").innerText =
+        "System Status: Stopped safely";
+}
+
+function resetRobot() {
+
+    stopRobot();
+
+    base = 90;
+    shoulder = 90;
+    elbow = 90;
+    gripper = 1;
+
+    objectPicked = false;
+    step = 0;
+    waitUntil = 0;
+
+    document.getElementById("movement").innerText =
+        "Ready to Start";
+
+    document.getElementById("status").innerText =
+        "System Status: Reset";
+
+    drawRobot();
+}
+
+function animate(time) {
+
+    if (!running) return;
+
+    if (time < waitUntil) {
+        animationFrame = requestAnimationFrame(animate);
+        return;
+    }
+
+    let target = movements[step];
+
+    document.getElementById("movement").innerText = target.name;
+
+    let complete = true;
+
+    if (base !== target.base) {
+        base = smooth(base, target.base, 0.8);
+        complete = false;
+    }
+
+    if (shoulder !== target.shoulder) {
+        shoulder = smooth(shoulder, target.shoulder, 0.8);
+        complete = false;
+    }
+
+    if (elbow !== target.elbow) {
+        elbow = smooth(elbow, target.elbow, 0.8);
+        complete = false;
+    }
+
+    if (gripper !== target.gripper) {
+        gripper = target.gripper;
+        complete = false;
+    }
+
+    if (complete) {
+
+        if (step === 4) objectPicked = true;
+        if (step === 8) objectPicked = false;
+
+        step++;
+
+        if (step >= movements.length) {
+            step = 0;
+        }
+
+        waitUntil = time + 700;
+    }
+
+    drawRobot();
+
+    animationFrame = requestAnimationFrame(animate);
+}
+
+function drawRobot() {
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // Ground
+    ctx.fillStyle = "#475569";
+    ctx.fillRect(0, 400, 650, 5);
+
+    // Pickup platform
+    ctx.fillStyle = "#64748b";
+    ctx.fillRect(30, 350, 110, 50);
+
+    // Destination platform
+    ctx.fillRect(510, 350, 110, 50);
+
+    ctx.fillStyle = "white";
+    ctx.font = "15px Arial";
+    ctx.fillText("PICKUP", 55, 425);
+    ctx.fillText("DESTINATION", 515, 425);
+
+    // Objects
+    if (!objectPicked) {
+        ctx.fillStyle = "#facc15";
+        ctx.fillRect(68, 325, 25, 25);
+    } else {
+        ctx.fillStyle = "#22c55e";
+        ctx.fillRect(552, 325, 25, 25);
+    }
+
+    // Robot base
+    const bx = 325;
+    const by = 350;
+
+    const angle1 = (shoulder - 90) * Math.PI / 180;
+    const angle2 = angle1 + (elbow - 90) * Math.PI / 180;
+
+    const length1 = 120;
+    const length2 = 110;
+
+    const x1 = bx + Math.sin(angle1) * length1;
+    const y1 = by - Math.cos(angle1) * length1;
+
+    const x2 = x1 + Math.sin(angle2) * length2;
+    const y2 = y1 - Math.cos(angle2) * length2;
+
+    // Base
+    ctx.fillStyle = "#38bdf8";
+    ctx.beginPath();
+    ctx.arc(bx, by, 25, 0, Math.PI * 2);
+    ctx.fill();
+
+    // First arm
+    ctx.lineWidth = 20;
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "#38bdf8";
+
+    ctx.beginPath();
+    ctx.moveTo(bx, by);
+    ctx.lineTo(x1, y1);
+    ctx.stroke();
+
+    // Second arm
+    ctx.strokeStyle = "#a78bfa";
+
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+
+    // Joints
+    ctx.fillStyle = "#ffffff";
+
+    [ [x1,y1], [x2,y2] ].forEach(p => {
+        ctx.beginPath();
+        ctx.arc(p[0], p[1], 11, 0, Math.PI * 2);
+        ctx.fill();
+    });
+
+    // Gripper
+    ctx.strokeStyle = "#22c55e";
+    ctx.lineWidth = 7;
+
+    ctx.beginPath();
+
+    if (gripper === 1) {
+        ctx.moveTo(x2, y2);
+        ctx.lineTo(x2 - 20, y2 - 20);
+
+        ctx.moveTo(x2, y2);
+        ctx.lineTo(x2 + 20, y2 - 20);
+    } else {
+        ctx.moveTo(x2, y2);
+        ctx.lineTo(x2 - 7, y2 - 20);
+
+        ctx.moveTo(x2, y2);
+        ctx.lineTo(x2 + 7, y2 - 20);
+    }
+
+    ctx.stroke();
+
+    // Object in gripper
+    if (objectPicked) {
+        ctx.fillStyle = "#facc15";
+        ctx.fillRect(x2 - 10, y2 - 35, 20, 15);
+    }
+
+    // Motor labels
+    ctx.fillStyle = "white";
+    ctx.font = "13px Arial";
+    ctx.fillText("BASE", bx - 20, by + 45);
+    ctx.fillText("SHOULDER", x1 + 10, y1);
+    ctx.fillText("ELBOW", x2 + 12, y2);
+}
+
+drawRobot();
+
+</script>
+
+</body>
+</html>
